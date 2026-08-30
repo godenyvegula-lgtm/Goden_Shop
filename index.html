@@ -330,6 +330,20 @@ margin:5px 0;
 
 }
 
+.logout-btn{
+
+background:var(--red);
+
+color:white;
+
+padding:12px 16px;
+
+width:100%;
+
+font-weight:bold;
+
+}
+
 
 /* ================================
    STATS (Elevated 3D Cards Style)
@@ -1668,6 +1682,23 @@ class="page">
 
 <div class="card">
 
+<h2>👤 Akaunti</h2>
+
+<p id="loggedInAs" style="color:var(--muted); font-size:14px;"></p>
+
+<button
+class="logout-btn"
+onclick="if(confirm('Una uhakika unataka ku-logout?')) logoutUser()">
+
+🔓 Logout
+
+</button>
+
+</div>
+
+
+<div class="card">
+
 <h2>⚙️ Settings</h2>
 
 <button
@@ -1721,7 +1752,7 @@ Professional Shop Management System
 </p>
 
 <p>
-Data inahifadhiwa Firebase na LocalStorage.
+Data inahifadhiwa Firebase (real-time) na LocalStorage (cache).
 </p>
 
 </div>
@@ -2218,6 +2249,25 @@ let selectedCreditId=null;
 
 
 /* ================================
+   REAL-TIME LISTENER HANDLES
+   (hutumika kuzima listener wakati wa logout
+   ili kuepusha listeners kurudufika)
+================================ */
+
+let unsubscribeProducts=null;
+
+let unsubscribeCustomers=null;
+
+let unsubscribeSales=null;
+
+let unsubscribeCredits=null;
+
+let unsubscribeExpenses=null;
+
+let unsubscribeClosings=null;
+
+
+/* ================================
    SAVE DATA
 ================================ */
 
@@ -2460,13 +2510,6 @@ await db
 .collection("products")
 .doc(String(product.id))
 .set(product);
-
-products.push(product);
-
-saveData();
-
-renderAll();
-
 
 document.getElementById("productName").value="";
 document.getElementById("buyPrice").value="";
@@ -2722,17 +2765,6 @@ stock: updatedStock
 });
 
 
-p.buy = newBuy;
-
-p.sell = newSell;
-
-p.stock = updatedStock;
-
-
-saveData();
-
-renderAll();
-
 alert("✅ Bidhaa imerekebishwa kikamilifu.");
 
 }catch(error){
@@ -2760,13 +2792,6 @@ await db
 .collection("products")
 .doc(String(id))
 .delete();
-
-products=
-products.filter(x=>x.id!==id);
-
-saveData();
-
-renderAll();
 
 alert("✅ Bidhaa imefutwa Firebase.");
 
@@ -3323,25 +3348,7 @@ Number(item.quantity)
 await batch.commit();
 
 
-cart.forEach(item=>{
-
-let p=products.find(
-x=>x.id===item.productId
-);
-
-if(p)
-p.stock-=Number(item.quantity);
-
-});
-
-
-sales.push(sale);
-
-saveData();
-
 closeSaleModal();
-
-renderAll();
 
 showReceipt(sale);
 
@@ -3398,8 +3405,6 @@ let batch=db.batch();
 
 let saleId=Date.now();
 
-let creditIds=[];
-
 
 cart.forEach((item,index)=>{
 
@@ -3409,8 +3414,6 @@ Number(item.quantity);
 
 let creditId=
 saleId+index;
-
-creditIds.push(creditId);
 
 
 let credit={
@@ -3483,59 +3486,6 @@ Number(item.quantity)
 await batch.commit();
 
 
-cart.forEach((item,index)=>{
-
-let p=products.find(
-x=>x.id===item.productId
-);
-
-if(p)
-p.stock-=Number(item.quantity);
-
-let amount=
-Number(item.price)*
-Number(item.quantity);
-
-credits.push({
-
-id:creditIds[index],
-
-customerId:customer.id,
-
-customer:customer.name,
-
-productId:item.productId,
-
-product:item.name,
-
-unit:item.unit,
-
-quantity:Number(item.quantity),
-
-totalAmount:amount,
-
-paid:0,
-
-remaining:amount,
-
-totalProfit:
-(
-Number(item.price)-Number(item.buy)
-)*
-Number(item.quantity),
-
-payments:[],
-
-date:getToday(),
-
-createdAt:
-new Date().toISOString()
-
-});
-
-});
-
-
 let creditSale={
 
 id:saleId,
@@ -3598,13 +3548,7 @@ await db
 .doc(String(saleId))
 .set(creditSale);
 
-sales.push(creditSale);
-
-saveData();
-
 closeSaleModal();
-
-renderAll();
 
 showReceipt(creditSale);
 
@@ -3669,12 +3613,6 @@ await db
 .collection("customers")
 .doc(String(customer.id))
 .set(customer);
-
-customers.push(customer);
-
-saveData();
-
-renderAll();
 
 document.getElementById("customerName").value="";
 
@@ -3813,15 +3751,6 @@ phone: newPhone.trim()
 });
 
 
-c.name = newName.trim();
-
-c.phone = newPhone.trim();
-
-
-saveData();
-
-renderAll();
-
 alert("✅ Taarifa za mteja zimebadilishwa.");
 
 }catch(error){
@@ -3867,13 +3796,6 @@ await db
 .collection("customers")
 .doc(String(id))
 .delete();
-
-customers=
-customers.filter(x=>x.id!==id);
-
-saveData();
-
-renderAll();
 
 alert(
 "✅ Mteja amefutwa Firebase."
@@ -4130,33 +4052,7 @@ await db
 .set(sale);
 
 
-c.paid=newPaid;
-
-c.remaining=newRemaining;
-
-c.payments=[
-...(c.payments||[]),
-payment
-];
-
-sales.push(sale);
-
-
-if(c.remaining<=0){
-
-credits=
-credits.filter(
-x=>x.id!==c.id
-);
-
-}
-
-
-saveData();
-
 closePaymentModal();
-
-renderAll();
 
 
 alert(
@@ -4236,12 +4132,6 @@ await db
 .collection("expenses")
 .doc(String(expense.id))
 .set(expense);
-
-expenses.push(expense);
-
-saveData();
-
-renderAll();
 
 document.getElementById("expenseName").value="";
 
@@ -4403,13 +4293,6 @@ await db
 .collection("expenses")
 .doc(String(id))
 .delete();
-
-expenses=
-expenses.filter(x=>x.id!==id);
-
-saveData();
-
-renderAll();
 
 alert(
 "✅ Matumizi yamefutwa Firebase."
@@ -5834,12 +5717,6 @@ await db
 .doc(String(closing.id))
 .set(closing);
 
-closings.push(closing);
-
-saveData();
-
-renderAll();
-
 alert(
 "🔐 Hesabu imefungwa na kuhifadhiwa Firebase."
 );
@@ -6162,7 +6039,7 @@ saveData();
 renderAll();
 
 alert(
-"♻️ Backup imerejeshwa."
+"♻️ Backup imerejeshwa (local tu — Firebase haijaguswa)."
 );
 
 }catch(err){
@@ -6333,23 +6210,69 @@ console.log(
 
 console.error(error);
 
+alert(
+"❌ Imeshindikana ku-logout: "+
+error.message
+);
+
 });
 
 }
 
 
 /* ================================
-   LOAD PRODUCTS
+   ZIMA LISTENERS ZOTE ZA REAL-TIME
+   (huitwa wakati wa logout)
 ================================ */
 
-async function loadProductsFromFirebase(){
+function unsubscribeAllListeners(){
 
-try{
+if(unsubscribeProducts){
+unsubscribeProducts();
+unsubscribeProducts=null;
+}
 
-const snapshot=
-await db
+if(unsubscribeCustomers){
+unsubscribeCustomers();
+unsubscribeCustomers=null;
+}
+
+if(unsubscribeSales){
+unsubscribeSales();
+unsubscribeSales=null;
+}
+
+if(unsubscribeCredits){
+unsubscribeCredits();
+unsubscribeCredits=null;
+}
+
+if(unsubscribeExpenses){
+unsubscribeExpenses();
+unsubscribeExpenses=null;
+}
+
+if(unsubscribeClosings){
+unsubscribeClosings();
+unsubscribeClosings=null;
+}
+
+}
+
+
+/* ================================
+   LOAD PRODUCTS (REAL-TIME)
+================================ */
+
+function loadProductsFromFirebase(){
+
+return new Promise((resolve)=>{
+
+if(unsubscribeProducts) unsubscribeProducts();
+
+unsubscribeProducts=db
 .collection("products")
-.get();
+.onSnapshot(function(snapshot){
 
 products=
 snapshot.docs.map(doc=>({
@@ -6370,34 +6293,41 @@ renderProducts();
 renderDashboard();
 
 console.log(
-"✅ Products loaded:",
+"✅ Products zime-sync:",
 products.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(
-"❌ Load products error:",
+"❌ Products sync error:",
 error
 );
 
-}
+resolve();
+
+});
+
+});
 
 }
 
 
 /* ================================
-   LOAD CUSTOMERS
+   LOAD CUSTOMERS (REAL-TIME)
 ================================ */
 
-async function loadCustomersFromFirebase(){
+function loadCustomersFromFirebase(){
 
-try{
+return new Promise((resolve)=>{
 
-const snapshot=
-await db
+if(unsubscribeCustomers) unsubscribeCustomers();
+
+unsubscribeCustomers=db
 .collection("customers")
-.get();
+.onSnapshot(function(snapshot){
 
 customers=
 snapshot.docs.map(doc=>({
@@ -6416,31 +6346,38 @@ JSON.stringify(customers)
 renderCustomers();
 
 console.log(
-"✅ Customers loaded:",
+"✅ Customers zime-sync:",
 customers.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(error);
 
-}
+resolve();
+
+});
+
+});
 
 }
 
 
 /* ================================
-   LOAD SALES
+   LOAD SALES (REAL-TIME)
 ================================ */
 
-async function loadSalesFromFirebase(){
+function loadSalesFromFirebase(){
 
-try{
+return new Promise((resolve)=>{
 
-const snapshot=
-await db
+if(unsubscribeSales) unsubscribeSales();
+
+unsubscribeSales=db
 .collection("sales")
-.get();
+.onSnapshot(function(snapshot){
 
 sales=
 snapshot.docs.map(doc=>({
@@ -6465,31 +6402,38 @@ renderHistory();
 renderReport();
 
 console.log(
-"✅ Sales loaded:",
+"✅ Sales zime-sync:",
 sales.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(error);
 
-}
+resolve();
+
+});
+
+});
 
 }
 
 
 /* ================================
-   LOAD CREDITS
+   LOAD CREDITS (REAL-TIME)
 ================================ */
 
-async function loadCreditsFromFirebase(){
+function loadCreditsFromFirebase(){
 
-try{
+return new Promise((resolve)=>{
 
-const snapshot=
-await db
+if(unsubscribeCredits) unsubscribeCredits();
+
+unsubscribeCredits=db
 .collection("credits")
-.get();
+.onSnapshot(function(snapshot){
 
 credits=
 snapshot.docs.map(doc=>({
@@ -6512,31 +6456,38 @@ renderCustomers();
 renderDashboard();
 
 console.log(
-"✅ Credits loaded:",
+"✅ Credits zime-sync:",
 credits.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(error);
 
-}
+resolve();
+
+});
+
+});
 
 }
 
 
 /* ================================
-   LOAD EXPENSES
+   LOAD EXPENSES (REAL-TIME)
 ================================ */
 
-async function loadExpensesFromFirebase(){
+function loadExpensesFromFirebase(){
 
-try{
+return new Promise((resolve)=>{
 
-const snapshot=
-await db
+if(unsubscribeExpenses) unsubscribeExpenses();
+
+unsubscribeExpenses=db
 .collection("expenses")
-.get();
+.onSnapshot(function(snapshot){
 
 expenses=
 snapshot.docs.map(doc=>({
@@ -6559,31 +6510,38 @@ renderDashboard();
 renderReport();
 
 console.log(
-"✅ Expenses loaded:",
+"✅ Expenses zime-sync:",
 expenses.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(error);
 
-}
+resolve();
+
+});
+
+});
 
 }
 
 
 /* ================================
-   LOAD CLOSINGS
+   LOAD CLOSINGS (REAL-TIME)
 ================================ */
 
-async function loadClosingsFromFirebase(){
+function loadClosingsFromFirebase(){
 
-try{
+return new Promise((resolve)=>{
 
-const snapshot=
-await db
+if(unsubscribeClosings) unsubscribeClosings();
+
+unsubscribeClosings=db
 .collection("closings")
-.get();
+.onSnapshot(function(snapshot){
 
 closings=
 snapshot.docs.map(doc=>({
@@ -6602,15 +6560,21 @@ JSON.stringify(closings)
 renderClosings();
 
 console.log(
-"✅ Closings loaded:",
+"✅ Closings zime-sync:",
 closings.length
 );
 
-}catch(error){
+resolve();
+
+},function(error){
 
 console.error(error);
 
-}
+resolve();
+
+});
+
+});
 
 }
 
@@ -6664,8 +6628,17 @@ firebase.auth().onAuthStateChanged(async function(user){
             bottomNav.style.display="flex";
 
 
+        let loggedInAs=
+            document.getElementById("loggedInAs");
+
+        if(loggedInAs)
+            loggedInAs.textContent=
+                "Umeingia kama: "+user.email;
+
+
         /* ================================
            LOAD DATA KUTOKA FIREBASE
+           (REAL-TIME LISTENERS)
         ================================= */
 
         try{
@@ -6695,7 +6668,7 @@ firebase.auth().onAuthStateChanged(async function(user){
 
 
             console.log(
-                "✅ Data zote zimepakiwa Firebase."
+                "✅ Data zote zime-sync na Firebase (real-time)."
             );
 
 
@@ -6718,7 +6691,7 @@ firebase.auth().onAuthStateChanged(async function(user){
 
 
     /* ================================
-       USER HAJA-LOGIN
+       USER HAJA-LOGIN / AME-LOGOUT
     ================================= */
 
     else{
@@ -6726,6 +6699,11 @@ firebase.auth().onAuthStateChanged(async function(user){
         console.log(
             "🔒 Hakuna user aliye-login."
         );
+
+
+        /* ZIMA LISTENERS ZOTE ZA REAL-TIME */
+
+        unsubscribeAllListeners();
 
 
         if(loginScreen)
