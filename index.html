@@ -1088,7 +1088,22 @@
                     <option>Dozen</option><option>Other</option>
                 </select>
                 <input id="buyPrice" type="number" placeholder="Bei ya kununulia" />
-                <input id="sellPrice" type="number" placeholder="Bei ya kuuzia" />
+
+                <label style="font-weight:600; font-size:14px; display:block; margin-top:8px;">💲 Aina ya Bei ya Kuuzia</label>
+                <select id="priceType" onchange="updateProductPriceFields()">
+                    <option value="fixed">📌 Bei Fasta (Fixed)</option>
+                    <option value="range">↕️ Bei ya Range (Inayobadilika)</option>
+                </select>
+
+                <div id="fixedPriceBox">
+                    <input id="sellPrice" type="number" placeholder="Bei ya kuuzia" />
+                </div>
+
+                <div id="rangePriceBox" style="display:none">
+                    <input id="sellPriceStart" type="number" placeholder="Bei ya kuanzia (mfano 25000)" />
+                    <input id="sellPriceEnd" type="number" placeholder="Bei ya mwisho (mfano 20000)" />
+                </div>
+
                 <input id="productStock" type="number" step="0.01" placeholder="Stock ya kuanzia" />
                 <button class="btn-primary" onclick="addProduct()">➕ Ongeza Bidhaa</button>
             </div>
@@ -1216,6 +1231,17 @@
             <div class="card">
                 <h2><span>📚</span> Historia ya Closing</h2>
                 <div id="closings"></div>
+            </div>
+        </section>
+
+        <!-- ==========================================
+        BEI (PRICE NAVIGATOR)
+        ========================================== -->
+        <section id="pricesPage" class="page">
+            <div class="card">
+                <h2><span>💲</span> Bei za Bidhaa</h2>
+                <input id="priceSearch" placeholder="🔍 Tafuta bidhaa..." oninput="renderPrices()" />
+                <div id="pricesList"></div>
             </div>
         </section>
 
@@ -1366,6 +1392,10 @@
             <span>📊</span>
             <span class="nav-label">Reports</span>
         </button>
+        <button class="nav-btn" onclick="showPage('pricesPage',this)">
+            <span>💲</span>
+            <span class="nav-label">Bei</span>
+        </button>
         <button class="nav-btn" onclick="showPage('closingPage',this)">
             <span>🔐</span>
             <span class="nav-label">Funga</span>
@@ -1495,20 +1525,49 @@
             document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
             document.getElementById(pageId).classList.add("active");
             if (btn) btn.classList.add("active");
+            if (pageId === "pricesPage") renderPrices();
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
 
         // ============================================
         // PRODUCTS
         // ============================================
+        function updateProductPriceFields() {
+            const type = document.getElementById("priceType").value;
+            document.getElementById("fixedPriceBox").style.display = (type === "fixed") ? "block" : "none";
+            document.getElementById("rangePriceBox").style.display = (type === "range") ? "block" : "none";
+        }
+
         async function addProduct() {
             const name = document.getElementById("productName").value.trim();
             const unit = document.getElementById("productUnit").value;
             const buy = Number(document.getElementById("buyPrice").value);
-            const sell = Number(document.getElementById("sellPrice").value);
             const stock = Number(document.getElementById("productStock").value);
+            const priceType = document.getElementById("priceType").value;
 
-            if (!name || buy <= 0 || sell <= 0 || stock < 0) {
+            let sell, sellStart, sellEnd;
+
+            if (priceType === "range") {
+                sellStart = Number(document.getElementById("sellPriceStart").value);
+                sellEnd = Number(document.getElementById("sellPriceEnd").value);
+                if (!sellStart || !sellEnd || sellStart <= 0 || sellEnd <= 0) {
+                    alert("Jaza bei ya kuanzia na bei ya mwisho.");
+                    return;
+                }
+                if (sellEnd > sellStart) {
+                    alert("Bei ya mwisho isizidi bei ya kuanzia.");
+                    return;
+                }
+                sell = sellStart;
+            } else {
+                sell = Number(document.getElementById("sellPrice").value);
+                if (!sell || sell <= 0) {
+                    alert("Weka bei ya kuuzia.");
+                    return;
+                }
+            }
+
+            if (!name || buy <= 0 || stock < 0) {
                 alert("Jaza taarifa zote za bidhaa.");
                 return;
             }
@@ -1519,6 +1578,9 @@
                 unit,
                 buy,
                 sell,
+                priceType: priceType === "range" ? "range" : "fixed",
+                sellMax: priceType === "range" ? sellStart : null,
+                sellMin: priceType === "range" ? sellEnd : null,
                 stock,
                 createdAt: new Date().toISOString()
             };
@@ -1528,11 +1590,20 @@
                 document.getElementById("productName").value = "";
                 document.getElementById("buyPrice").value = "";
                 document.getElementById("sellPrice").value = "";
+                document.getElementById("sellPriceStart").value = "";
+                document.getElementById("sellPriceEnd").value = "";
                 document.getElementById("productStock").value = "";
                 alert("✅ Bidhaa imehifadhiwa Firebase.");
             } catch (error) {
                 alert("❌ Bidhaa haijahifadhiwa Firebase.\n\n" + error.message);
             }
+        }
+
+        function priceLabel(p) {
+            if (p.priceType === "range" && p.sellMax != null && p.sellMin != null) {
+                return format(p.sellMax) + " - " + format(p.sellMin) + " TZS";
+            }
+            return format(p.sell) + " TZS";
         }
 
         function renderProducts() {
@@ -1555,7 +1626,7 @@
                             <span style="font-size:13px; color:var(--text-muted);">${p.unit}</span>
                         </div>
                         <div class="item-meta">
-                            <span>💰 ${format(p.buy)} TZS / ${format(p.sell)} TZS</span>
+                            <span>💰 ${format(p.buy)} / ${priceLabel(p)}</span>
                             <span style="margin-left:12px;">📈 Faida: <strong>${format(profit)} TZS</strong></span>
                             <span style="margin-left:12px;">📦 Stock: <strong>${format(p.stock)}</strong></span>
                         </div>
@@ -1564,6 +1635,47 @@
                             <button class="btn-warning btn-sm" onclick="editProduct(${p.id})">✏️ Edit</button>
                             <button class="btn-danger btn-sm" onclick="deleteProduct(${p.id})">🗑️ Futa</button>
                         </div>
+                    </div>
+                `;
+            });
+        }
+
+        // ============================================
+        // BEI (PRICE NAVIGATOR) PAGE
+        // ============================================
+        function renderPrices() {
+            const box = document.getElementById("pricesList");
+            if (!box) return;
+            const search = (document.getElementById("priceSearch")?.value || "").toLowerCase();
+            const list = products.filter(p => String(p.name || "").toLowerCase().includes(search));
+            box.innerHTML = "";
+
+            if (!list.length) {
+                box.innerHTML = `<div class="empty-state"><span class="empty-icon">💲</span>Hakuna bidhaa.</div>`;
+                return;
+            }
+
+            list.forEach(p => {
+                const isRange = p.priceType === "range" && p.sellMax != null && p.sellMin != null;
+                const profitInfo = isRange ?
+                    `📈 Faida: <strong>${format(p.sellMin - p.buy)} - ${format(p.sellMax - p.buy)} TZS</strong>` :
+                    `📈 Faida: <strong>${format(p.sell - p.buy)} TZS</strong>`;
+
+                box.innerHTML += `
+                    <div class="item-card">
+                        <div class="item-header">
+                            <span class="item-title">📦 ${p.name}</span>
+                            <span class="badge ${isRange ? 'badge-credit-payment' : 'badge-cash'}">${isRange ? '↕️ Range' : '📌 Fixed'}</span>
+                        </div>
+                        <div class="item-meta">💰 Bei ya kununulia: <strong>${format(p.buy)} TZS</strong></div>
+                        ${isRange ? `
+                            <div class="item-meta">⬆️ Bei ya kuanzia: <strong>${format(p.sellMax)} TZS</strong></div>
+                            <div class="item-meta">⬇️ Bei ya mwisho: <strong>${format(p.sellMin)} TZS</strong></div>
+                        ` : `
+                            <div class="item-meta">💵 Bei ya kuuzia: <strong>${format(p.sell)} TZS</strong></div>
+                        `}
+                        <div class="item-meta">${profitInfo}</div>
+                        <div class="item-meta">📦 Stock: <strong>${format(p.stock)}</strong></div>
                     </div>
                 `;
             });
@@ -1580,15 +1692,28 @@
             if (isNaN(q) || q <= 0) { alert("Idadi si sahihi."); return; }
             if (q > Number(p.stock)) { alert("Stock haitoshi. Stock iliyopo ni: " + p.stock); return; }
 
+            let price = Number(p.sell);
+            if (p.priceType === "range" && p.sellMax != null && p.sellMin != null) {
+                const agreed = prompt(
+                    `Bei ya ${p.name} ni range: ${format(p.sellMin)} - ${format(p.sellMax)} TZS\nWeka bei mliyokubaliana na mteja:`,
+                    String(p.sellMax)
+                );
+                if (agreed === null) return;
+                const ag = Number(agreed);
+                if (isNaN(ag) || ag <= 0) { alert("Bei si sahihi."); return; }
+                price = ag;
+            }
+
             const existing = cart.find(x => x.productId === id);
             if (existing) {
                 existing.quantity += q;
+                existing.price = price;
             } else {
                 cart.push({
                     productId: p.id,
                     name: p.name,
                     unit: p.unit,
-                    price: Number(p.sell),
+                    price: price,
                     buy: Number(p.buy),
                     quantity: q
                 });
@@ -1602,26 +1727,57 @@
 
             const newBuy = prompt("Badilisha Bei ya Kununulia (TZS):", p.buy);
             if (newBuy === null) return;
-            const newSell = prompt("Badilisha Bei ya Kuuzia (TZS):", p.sell);
-            if (newSell === null) return;
+
+            const typeChoice = prompt("Aina ya bei: weka 'fixed' kwa bei fasta au 'range' kwa bei inayobadilika:", p.priceType || "fixed");
+            if (typeChoice === null) return;
+            const isRange = typeChoice.trim().toLowerCase() === "range";
+
+            const updateData = { buy: Number(newBuy) };
+            let newSell, sellStart, sellEnd;
+
+            if (isRange) {
+                sellStart = prompt("Bei ya kuanzia (juu zaidi):", p.sellMax || p.sell);
+                if (sellStart === null) return;
+                sellEnd = prompt("Bei ya mwisho (chini zaidi):", p.sellMin || p.sell);
+                if (sellEnd === null) return;
+                sellStart = Number(sellStart);
+                sellEnd = Number(sellEnd);
+                if (isNaN(sellStart) || isNaN(sellEnd) || sellStart <= 0 || sellEnd <= 0 || sellEnd > sellStart) {
+                    alert("Bei ulizoingiza si sahihi.");
+                    return;
+                }
+                updateData.priceType = "range";
+                updateData.sellMax = sellStart;
+                updateData.sellMin = sellEnd;
+                updateData.sell = sellStart;
+            } else {
+                newSell = prompt("Badilisha Bei ya Kuuzia (TZS):", p.sell);
+                if (newSell === null) return;
+                newSell = Number(newSell);
+                if (isNaN(newSell) || newSell <= 0) {
+                    alert("Bei ulizoingiza si sahihi.");
+                    return;
+                }
+                updateData.priceType = "fixed";
+                updateData.sell = newSell;
+                updateData.sellMax = null;
+                updateData.sellMin = null;
+            }
+
             const addStock = prompt("Ongeza idadi ya Mzigo Mpya (Weka 0 kama huongezi stock):", "0");
             if (addStock === null) return;
-
-            const nb = Number(newBuy);
-            const ns = Number(newSell);
             const as = Number(addStock);
+            const nb = Number(newBuy);
 
-            if (isNaN(nb) || isNaN(ns) || isNaN(as) || nb <= 0 || ns <= 0 || as < 0) {
+            if (isNaN(nb) || isNaN(as) || nb <= 0 || as < 0) {
                 alert("Taarifa ulizoingiza si sahihi.");
                 return;
             }
 
+            updateData.stock = Number(p.stock) + as;
+
             try {
-                await db.collection("products").doc(String(id)).update({
-                    buy: nb,
-                    sell: ns,
-                    stock: Number(p.stock) + as
-                });
+                await db.collection("products").doc(String(id)).update(updateData);
                 alert("✅ Bidhaa imerekebishwa kikamilifu.");
             } catch (error) {
                 alert("❌ Imeshindikana kurekebisha bidhaa: " + error.message);
@@ -1676,7 +1832,7 @@
                     <div class="item-card">
                         <div class="item-header">
                             <span class="item-title">📦 ${p.name}</span>
-                            <span style="font-size:13px; color:var(--text-muted);">${format(p.sell)} TZS / ${p.unit}</span>
+                            <span style="font-size:13px; color:var(--text-muted);">${priceLabel(p)} / ${p.unit}</span>
                         </div>
                         <div class="item-meta">Stock: <strong>${format(p.stock)}</strong></div>
                         <button class="btn-primary btn-sm" onclick="addToCart(${p.id})">➕ Ongeza</button>
@@ -1688,16 +1844,30 @@
         function addToCart(productId) {
             const p = products.find(x => x.id === productId);
             if (!p) return;
+
+            let price = Number(p.sell);
+            if (p.priceType === "range" && p.sellMax != null && p.sellMin != null) {
+                const agreed = prompt(
+                    `Bei ya ${p.name} ni range: ${format(p.sellMin)} - ${format(p.sellMax)} TZS\nWeka bei mliyokubaliana na mteja:`,
+                    String(p.sellMax)
+                );
+                if (agreed === null) return;
+                const ag = Number(agreed);
+                if (isNaN(ag) || ag <= 0) { alert("Bei si sahihi."); return; }
+                price = ag;
+            }
+
             const existing = cart.find(x => x.productId === productId);
             if (existing) {
                 if (existing.quantity + 1 > Number(p.stock)) { alert("Stock haitoshi."); return; }
                 existing.quantity++;
+                existing.price = price;
             } else {
                 cart.push({
                     productId: p.id,
                     name: p.name,
                     unit: p.unit,
-                    price: Number(p.sell),
+                    price: price,
                     buy: Number(p.buy),
                     quantity: 1
                 });
@@ -2909,6 +3079,7 @@
             renderHistory();
             renderReport();
             renderDashboard();
+            renderPrices();
         }
 
         // ============================================
@@ -2981,6 +3152,7 @@
                     localStorage.setItem("goden_products", JSON.stringify(products));
                     renderProducts();
                     renderDashboard();
+                    renderPrices();
                     resolve();
                 }, function(error) { console.error(error);
                     resolve(); });
